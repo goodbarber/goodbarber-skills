@@ -2,7 +2,7 @@
 name: shop-orphan-products
 description: |
   Find orphan products (products with no assigned collection), return them in
-  a table with direct back-office links, and propose a practical collection
+  a table with the id and slug of each product, and propose a practical collection
   assignment plan based on similar catalog items. Read-only.
   Use by default whenever the user wants to find products missing
   collections or clean up catalog organization, even indirectly or with
@@ -46,22 +46,25 @@ assignment suggestions so the user can clean catalog structure quickly.
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. **Load catalog**:
-   - `shop_list_products` with requested status scope.
+   - `catalog_get` (`type: product`, no `product_id`), page by page, with
+     `product_status` for the requested scope (one status per call: read
+     each requested status in turn).
 2. **Load collection reference**:
-   - `shop_list_collections` to build candidate targets and known themes.
+   - `catalog_get` (`type: collection`), page by page, to build candidate
+     targets and known themes.
 3. **Detect orphan products**:
    - Product is orphan if `collections` is empty or missing.
 4. **Find assignment candidates** for each orphan:
-   - Use title, tags, description keywords, and nearby product naming patterns.
+   - Use title, tags, slug and nearby product naming patterns. The list
+     carries no description: read the description paragraphs
+     (`catalog_get`, `type: paragraph`, `product_id`) only when title and
+     tags are not enough.
    - If obvious match to an existing collection exists, recommend that one.
-   - If no reliable match, recommend a new collection theme.
-5. **Build direct back-office links**:
-   - Resolve the shop root domain through the internal runtime domain resolver
-     (repository-level guidance).
-   - Extract the domain label from the resolved shop root URL.
-   - Build each product edit link via the internal runtime URL resolver.
-   - Render a short localized clickable label in the conversation language
-     (examples: `link`, `lien`, `enlace`).
+   - If no reliable match, recommend a new collection theme. A collection
+     is created in the back office, not with these tools: say so.
+5. **Identify each product**: give its id and its slug, as the list
+   returns them. No tool returns the back-office address of a product:
+   do not build or guess a link.
 6. **Render fixed-format report**:
    - orphan table + assignment plan table.
    - If no explicit status filter was requested, add a short note that this
@@ -72,19 +75,22 @@ Follow the sequence below exactly when those tools are available for the request
      - assignment plan as `high_only`, `medium_and_above`, or `all`
      - manual mapping (`product -> one or more collections`)
    - If user confirms an apply mode, switch to apply flow:
-     1. Resolve collection names to IDs via `shop_list_collections`.
-     2. Resolve product names to IDs from the orphan table.
+     1. Resolve collection names to ids via `catalog_get` (`type: collection`).
+     2. Resolve product names to ids from the orphan table.
      3. Show dry-run change list (product, current collections, target collections).
      4. Require explicit confirmation.
-     5. Apply product updates with `shop_update_product` one product at a time.
-     6. Verify each updated product with `shop_get_product`.
+     5. Apply with `catalog_change` (`type: product`, `product_id`,
+        `collection_ids`) one product at a time. `collection_ids` replaces
+        the whole list: send the current collections plus the new ones.
+     6. Verify each update on the record the answer gives (its
+        `collections`); read the product again (`catalog_get`,
+        `type: product`, `product_id`) only when the answer does not show
+        them.
 
 ## Tools used
 
-- `shop_list_products`
-- `shop_list_collections`
-- `shop_update_product` (only in explicit apply flow)
-- `shop_get_product` (optional, only when deeper fields are needed)
+- `catalog_get` (`type: product`, `type: collection`; `type: paragraph` when needed)
+- `catalog_change` (`type: product`, only in explicit apply flow)
 
 ## Output contract (exact sections required)
 
@@ -94,8 +100,8 @@ The final answer MUST include all sections shown in this output template, in the
 ## Orphan products report
 
 ### 📦 Products without collection
-| Product | Status | Tags | Back-office |
-|---------|--------|------|-------------|
+| Product | Status | Tags | Id / slug |
+|---------|--------|------|-----------|
 
 ## Assignment plan
 | Product | Suggested collection | Why this fit | Confidence |
@@ -119,19 +125,26 @@ Do not replace this output with a one-line answer.
 ## Guardrails (hard rules)
 
 - Read-only skill: do not assign collections automatically.
-- Every orphan row must include a clickable back-office link.
-- Never hardcode or infer domain from MCP host patterns. Always use the
-  internal runtime domain resolver defined in repository-level guidance.
+- Every orphan row must give the product id and slug.
+- Never build a back-office or web address from the MCP host or a guessed
+  domain.
 - If confidence is low, say so explicitly and propose 2 candidate collections
   instead of a single definitive assignment.
 - If no suitable existing collection is found, recommend "create a new
-  collection" with a concrete suggested name.
+  collection" with a concrete suggested name, to create in the back office.
 - When status is not explicitly provided by the user, default to
   `PUBLISHED` only and state this scope in the final output.
 - Never mutate without explicit confirmation on a dry-run plan.
 - For `manual` mode, if product or collection names are ambiguous, ask the
   user to choose from numbered candidates; never guess.
 - In apply mode, process updates one product at a time and verify each update.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
+- An answer `upstream_outcome_unknown`, alone or as the `cause` of a
+  `partially_done`, is not a refusal: the write was sent and may have been
+  applied; so may a write that answers `timeout`, unless its message says
+  nothing was sent. Never call it again as it is: read the current state
+  with `catalog_get` first, then write only what is still missing.
 
 ## Next possible actions
 - Run `shop-catalog-audit` to fix additional catalog quality issues.

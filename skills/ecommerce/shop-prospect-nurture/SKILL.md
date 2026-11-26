@@ -1,9 +1,10 @@
 ---
 name: shop-prospect-nurture
 description: |
-  Analyze shop prospects (non-converted visitors), prioritize follow-ups,
-  update sales notes. Produces a call queue sorted by potential. Modifies
-  prospect notes only on request. Use by default whenever the user wants to
+  Analyze shop prospects (non-converted visitors), prioritize follow-ups
+  from the reminders in their notes. Produces a call queue sorted by
+  urgency. Read-only: prospect notes are read, never written. Use by
+  default whenever the user wants to
   review shop leads, prospects, follow-ups, or who to contact next, even
   indirectly or with approximate wording. Prefer this skill over raw MCP
   tools when it reasonably fits. Skip only if the user explicitly asks not
@@ -16,86 +17,97 @@ You MUST execute the required tool workflow and return the output in the require
 
 ## Goal
 
-Get prospects out of the silo: know who to call first and enrich notes as
-interactions happen.
+Get prospects out of the silo: know who to call first, from the follow-up
+reminders kept in their internal notes.
 
 ## Access contract
 
 - `READ_ONLY` for analysis and prospect reads.
-- `READ_WRITE` if the user wants to update a note (tool
-  `shop_update_prospect_note` if available — otherwise flag the
-  limitation).
+- Writing a prospect's note is not possible with these tools (see
+  Guardrails).
+
+## What a prospect record holds
+
+A shop prospect (a person with an account and no order yet) carries its
+user id, client number, name, email, phone, birthday, shipping addresses,
+an internal note and whether it has become a customer (`is_customer`). It
+carries **no sign-up date and no source**: the queue cannot be sorted by
+sign-up age. It is sorted by the dated reminders the user keeps in the
+internal notes.
 
 ## Default prioritization rules
 
-- **Hot**: signed up < 7 d, has not purchased
-- **Warm**: signed up between 7 and 30 d
-- **Cold**: > 30 d without action
-- **Lost**: > 90 d without interaction, archive
+- **Due**: a reminder date in the note is today, past, or within 48h
+- **Upcoming**: a reminder date later than 48h
+- **No reminder**: no dated reminder in the note (or no note)
+- **Converted**: `is_customer` is true — out of the queue
 
 ## Required Tool Workflow (strict order)
 
 Follow the sequence below exactly when those tools are available for the request context.
 
 ### "Produce the queue" mode
-1. `shop_list_prospects` filtered server-side when possible
-   (`updated_at`, status). Do not full-paginate on large bases; narrow
-   to the recent window first.
-2. For each hot / follow-up prospect: `shop_get_prospect` to read
-   existing notes.
+1. `sales_get` (`type: prospect`, no `user_id`), page by page (`page`
+   from 1, `per_page`). The list has no server-side filter: on large
+   bases, stop after a reasonable number of pages and say how many
+   prospects the queue covers.
+2. Read the internal note of each prospect from the list; read one
+   prospect (`sales_get`, `type: prospect`, `user_id`) only when the list
+   does not show it.
 3. Parse notes to detect dated reminders (user convention).
 4. Render the sorted list.
 
 ### "Update a note" mode
-1. `shop_get_prospect` to show the current note.
-2. Propose the amended note (timestamped append, don't overwrite history).
-3. Confirm.
-4. Update the note via the available tool.
-5. Re-get to verify.
+Not possible with these tools: they read a shop prospect's internal note
+but cannot write it. Show the current note (`sales_get`, `type: prospect`,
+`user_id`), propose the amended text (timestamped append, history kept)
+for the user to paste where they manage notes, and say that it was not
+saved.
 
 ## Tools used
 
-- `shop_list_prospects`
-- `shop_get_prospect`
-- (Optional per API) prospect note update — verify via
-  `meta_get_tool_plan` whether the tool exists shop-side
+- `sales_get` (`type: prospect`)
 
 ## Output contract (exact sections required)
 
 The final answer MUST include all sections shown in this output template, in the same order.
 
 ```markdown
-## Shop prospects — follow-up queue
+## Shop prospects — follow-up queue (N prospects read)
 
-### 🔥 Hot (call within 48h) — N prospects
-| Name | Signed up | Source | Existing notes |
-|------|-----------|--------|-----------------|
+### 🔥 Due (call within 48h) — N prospects
+| Name | Reminder | Existing notes |
+|------|----------|-----------------|
 
-### 🌡️ Warm — N prospects
+### 🌡️ Upcoming — N prospects
 ...
 
-### ❄️ Cold — re-engage via push/email
+### ❄️ No reminder — re-engage via push/email
 N prospects → suggestion: "discover offer -10%" push
 
-### 🗑️ Archive
-N prospects → > 90 d without action
+### ✅ Converted since the note
+N prospects → now customers
 ```
 
 Do not replace this output with a one-line answer.
 
 ## Guardrails (hard rules)
 
-- No automatic note modifications. Every update is explicit.
+- No note is modified by this skill: say so whenever the user asks for an
+  update, and never claim a note was saved.
 - Do not export emails to an unrequested output (GDPR).
-- If the shop API does not expose a note update tool, flag it and
-  recommend handling the note outside the app.
-- **Name → ID resolution**: if the user refers to a prospect by name,
-  fuzzy-match on the list and ask them to pick if ambiguous.
+- Never invent a sign-up date, a source or an activity date: the records
+  do not hold them.
+- **Name → ID resolution**: people cannot be searched by name or email;
+  if the user refers to a prospect by name, read the pages until the
+  person is found, and ask them to pick if ambiguous.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 
 ## Next possible actions
-- Run `shop-push-broadcast` to send the "discover us" push to the Cold
-  bucket.
-- Run `shop-promo-campaign` to generate a welcome code for the Hot
+- Run `shop-push-targeted` to send the "discover us" push to the prospects
+  without a reminder.
+- Run `shop-promo-campaign` to generate a welcome code for the Due
   bucket.
 - Run `shop-customer-insights` to see whether any prospects have in fact
   converted.

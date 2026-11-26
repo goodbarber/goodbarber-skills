@@ -3,7 +3,7 @@ name: shop-low-performers
 description: |
   Identify the lowest-performing shop products for a selected time window
   (default 30 days): zero-sales first, then low quantity / low revenue.
-  Returns action-ready rows with direct back-office links per product.
+  Returns action-ready rows with the product id and slug of each product.
   Read-only. Use by default whenever the user wants to find products that
   are not selling, underperforming, or dragging catalog performance, even
   indirectly or with approximate wording. Prefer this skill over raw MCP
@@ -18,7 +18,8 @@ You MUST execute the required tool workflow and return the output in the require
 ## Goal
 
 Give the user a prioritized underperformance list they can act on quickly,
-with one-click navigation to each product in the back-office.
+with the id and slug of each product so it is found at once in the
+back-office.
 
 ## Access contract
 
@@ -40,11 +41,21 @@ If the user gives explicit dates, use that date range directly.
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. **Resolve optional filters**:
-   - `shop_list_collections` / `shop_list_tags` when names are provided.
+   - `catalog_get` (`type: collection`) / `catalog_get` (`type: tag`) when
+     names are provided. Never guess an id.
 2. **Load catalog scope**:
-   - `shop_list_products` (with status/filter constraints).
+   - `catalog_get` (`type: product`, no `product_id`), page by page.
+     `product_status` takes one status per call: read `PUBLISHED`, then
+     `INVISIBLE`. A collection filter is `collection_ids`; the list has no
+     tag filter: pass the tag as `keyword`, then keep only the products
+     whose `tags` hold it; `keyword` does not see a tag until its product
+     is saved again, so for a complete scan read the whole list and filter
+     on `tags`.
 3. **Load sales signal**:
-   - `shop_list_orders` on the selected window (server-side date filtering).
+   - `sales_get` (`type: order`) on the selected window, with
+     `created_from` and `created_to` (exactly `YYYY-MM-DDTHH:MM` in UTC)
+     and `order_status` `PENDING`, `FULFILLED`, `DELIVERED`. Each order
+     carries its lines.
 4. **Aggregate per product**:
    - Units sold
    - Revenue generated
@@ -53,22 +64,15 @@ Follow the sequence below exactly when those tools are available for the request
    - Tier A: zero sales
    - Tier B: non-zero but lowest units sold
    - Tie-breaker: lower revenue, then older/no last sale
-6. **Build direct back-office links**:
-   - For each product row, generate the direct back-office product URL from
-     product ID.
-   - Resolve the domain through the internal runtime domain resolver
-     (repository-level guidance).
-   - Extract the domain label from the resolved shop root URL.
-   - Build each product edit link via the internal runtime URL resolver.
-   - Render a short localized clickable label in the conversation language
-     (examples: `link`, `lien`, `enlace`).
+6. **Identify each product**: give its id and its slug, as the list
+   returns them. No tool returns the back-office address of a product:
+   do not build or guess a link.
 7. **Render fixed-format report**.
 
 ## Tools used
 
-- `shop_list_products`
-- `shop_list_orders`
-- `shop_list_collections`, `shop_list_tags` (optional filters)
+- `catalog_get` (`type: product`; `type: collection`, `type: tag` for the optional filters)
+- `sales_get` (`type: order`)
 
 ## Output contract (exact sections required)
 
@@ -79,13 +83,13 @@ The final answer MUST include all sections shown in this output template, in the
 
 ### 👻 Zero sales
 
-| Product | Status | Last sale | Back-office |
-| ------- | ------ | --------- | ----------- |
+| Product | Status | Last sale | Id / slug |
+| ------- | ------ | --------- | --------- |
 
 ### 🐢 Lowest sales (non-zero)
 
-| Product | Qty sold | Revenue | Last sale | Back-office |
-| ------- | -------- | ------- | --------- | ----------- |
+| Product | Qty sold | Revenue | Last sale | Id / slug |
+| ------- | -------- | ------- | --------- | --------- |
 
 ## Coverage
 
@@ -97,23 +101,32 @@ The final answer MUST include all sections shown in this output template, in the
 
 - [ ] Fix product-page quality on top zero-sales items
 - [ ] Re-promote 3 low-performing but strategic products
-- [ ] Archive or hide persistently inactive products (manual decision)
+- [ ] Take persistently inactive products off sale (manual decision)
 ```
 
 Do not replace this output with a one-line answer.
 
 ## Guardrails (hard rules)
 
-- Read-only skill: no automatic hide/archive/update.
+- Read-only skill: no automatic update. Taking a product off sale is the
+  user's decision, made afterwards with `catalog_change`
+  (`product_status: DRAFT`); `INVISIBLE` does not take a product off
+  sale, it can still be ordered.
 - Keep `DRAFT` products out by default so unpublished products do not pollute
   low-performer diagnosis (include only if user asks).
-- Every product row must include a clickable markdown link to the back-office
-  product page with a short localized link label.
-- Never hardcode or infer the domain from MCP host patterns. Always use the
-  internal runtime domain resolver defined in repository-level guidance.
+- Every product row must give the product id and slug.
+- Never build a back-office or web address from the MCP host or a guessed
+  domain.
 - Do not claim causality; this skill reports performance, not root cause.
 - On large datasets, always filter orders server-side by date; do not
   full-paginate historical orders blindly.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
+- An answer `upstream_outcome_unknown`, alone or as the `cause` of a
+  `partially_done`, is not a refusal: the write was sent and may have been
+  applied; so may a write that answers `timeout`, unless its message says
+  nothing was sent. Never call it again as it is: read the current state
+  with `catalog_get` first, then write only what is still missing.
 
 ## Next possible actions
 

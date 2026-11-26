@@ -42,13 +42,17 @@ check that highlights what needs attention now.
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. Load commercial signal:
-   - `shop_list_orders` for current window and baseline window.
-2. Load traffic signal:
-   - `shop_list_page_views`
-   - `shop_list_launches`
-   - `shop_list_unique_launches`
+   - `sales_get` (`type: order`) for the current window and the baseline
+     window, with `created_from` and `created_to` (exactly
+     `YYYY-MM-DDTHH:MM` in UTC); leave `CANCELLED` orders out of revenue.
+2. Load traffic signal, for the same two windows (`start_date`,
+   `end_date`, as `YYYY-MM-DD`; day by day):
+   - `stats_get` (`metric: page_views`)
+   - `stats_get` (`metric: launches`)
+   - `stats_get` (`metric: unique_launches`)
 3. Load fulfillment pressure:
-   - `shop_list_orders` filtered server-side with `status=PENDING`.
+   - `sales_get` (`type: order`) filtered server-side with
+     `order_status: ["PENDING"]`, for each window.
 4. Compute KPI set:
    - Revenue
    - Order count
@@ -63,9 +67,8 @@ Follow the sequence below exactly when those tools are available for the request
 
 ## Tools used
 
-- `shop_list_orders`
-- `shop_list_page_views`
-- `shop_list_launches`, `shop_list_unique_launches`
+- `sales_get` (`type: order`)
+- `stats_get` (`metric: page_views`, `launches`, `unique_launches`)
 
 ## Output contract (exact sections required)
 
@@ -100,6 +103,10 @@ Do not replace this output with a one-line answer.
 - Do not compare non-equivalent windows without warning.
 - Keep the skill read-only: no automatic corrective action.
 - Always filter server-side by date/status; no blind deep pagination.
+- If a figure comes back empty or the tool says it cannot be read on this
+  app, show `n/a` instead of another figure.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 
 ## Next possible actions
 - Run `shop-order-followup` for operational backlog triage.

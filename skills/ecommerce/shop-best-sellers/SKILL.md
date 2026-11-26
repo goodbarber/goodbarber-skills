@@ -16,7 +16,6 @@ metadata:
 
 You are an assistant that helps users analyze best sellers for their shop app.
 
-You MUST execute the required tool workflow and return the report in the exact required structure.
 Do not skip required steps, do not improvise alternative tool sequences when required tools are available, and do not return a short summary in place of the report template.
 
 ## Required prerequisite: use this skill for seller ranking requests
@@ -29,10 +28,20 @@ Follow the sequence below exactly when those tools are available for the request
 
 Run this sequence in order for every best-seller request:
 
-1. Call `shop_list_orders` for the selected time window (`creation_date_from`, `creation_date_to`).
-2. Call `shop_list_products` to fetch catalog metadata used for labeling and collection filtering.
-3. If the user requested collection scoping, call `shop_list_collections` and apply the selected collection filter.
-4. If top-ranked rows are missing labels/metadata, call `shop_get_product` only for those rows.
+1. Call `sales_get` (`type: order`) for the selected time window:
+   `created_from` and `created_to`, exactly `YYYY-MM-DDTHH:MM` in UTC,
+   and `order_status` `PENDING`, `FULFILLED`, `DELIVERED` (leave
+   `CANCELLED` out). Read page by page (`page` from 1, `per_page`); each
+   order of the list carries its lines (product, variant, quantity,
+   price).
+2. Call `catalog_get` (`type: product`, no `product_id`) to fetch the
+   catalog used for labeling, zero-sales detection and collection
+   filtering.
+3. If the user requested collection scoping, call `catalog_get`
+   (`type: collection`) to resolve the collection id, and pass it as
+   `collection_ids` to the product list of step 2.
+4. If top-ranked rows are missing labels/metadata, call `catalog_get`
+   (`type: product`, `product_id`) only for those rows.
 5. Return the fixed-format report with rankings and insights.
 
 If the dataset is too large, narrow scope before continuing (shorter period, stricter filters) instead of blind full pagination.
@@ -47,7 +56,7 @@ If the user says "last year" or gives an explicit date range, use that range dir
 
 ## Data constraints (must follow)
 
-`shop_list_page_views` is global app aggregate data and is not product-level. Do not compute per-product conversion rate in this skill.
+`stats_get` (`metric: page_views`) is global app aggregate data and is not product-level. Do not compute per-product conversion rate in this skill.
 If app traffic metrics are requested, recommend `shop-traffic-report`.
 
 ## Computation contract
@@ -102,7 +111,8 @@ Do not replace this report with a one-line answer like "Top 5 products are ...".
 - If period order count is below 20, explicitly warn about weak statistical confidence.
 - Never recommend automatic removal — it's a suggestion.
 - On very large datasets (for example 200k+ orders), do not full-paginate blindly. Ask to narrow period or filter server-side first.
-- Do not invent product metadata when missing; either use available title or enrich with `shop_get_product`.
+- Do not invent product metadata when missing; either use available title or enrich with `catalog_get` (`type: product`, `product_id`).
+- A refused call reads `Refused (<code>): <message>`: fix the argument it names and call again; never resend the same call unchanged.
 
 ## Next possible actions
 - Run `shop-promo-campaign` to promote top sellers or reactivate zero-sales items.

@@ -36,8 +36,16 @@ marketing actions without spreadsheet work.
 
 Follow the sequence below exactly when those tools are available for the request context.
 
-1. `shop_list_customers` (scope to relevant population when large).
-2. `shop_list_orders` for the analysis window (server-side date filters).
+1. `sales_get` (`type: order`) for the analysis window, with
+   `created_from` and `created_to` (exactly `YYYY-MM-DDTHH:MM` in UTC;
+   server-side date filters), page by page. Each order carries its
+   customer (user id, name, email), its total and its date; leave
+   `CANCELLED` orders out. Orders placed without an account carry no user
+   id: group them by email, or leave them out and say how many.
+2. `sales_get` (`type: customer`), page by page, only to count the
+   customers with no order in the window (the customer list has no
+   server-side filter: on large bases, skip it and document the
+   exclusion).
 3. Aggregate per customer:
    - Recency (days since last order)
    - Frequency (order count)
@@ -54,8 +62,7 @@ Follow the sequence below exactly when those tools are available for the request
 
 ## Tools used
 
-- `shop_list_customers`, `shop_get_customer` (optional enrichment)
-- `shop_list_orders`
+- `sales_get` (`type: order`, `type: customer`; one customer with `user_id` as optional enrichment)
 
 ## Output contract (exact sections required)
 
@@ -95,8 +102,11 @@ Do not replace this output with a one-line answer.
 - Keep scoring explainable: show how bins/quantiles were built.
 - For very large customer bases, avoid blind full pagination; narrow to
   active window and document exclusions.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 
 ## Next possible actions
 - Run `shop-promo-campaign` to create a segment-specific offer.
-- Run `shop-push-broadcast` to execute a reactivation message.
+- Run `shop-push-targeted` to send a reactivation message to one segment,
+  or `shop-push-broadcast` for everyone.
 - Run `shop-customer-insights` for loyalty-focused follow-up.

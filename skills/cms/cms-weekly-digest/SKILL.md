@@ -36,21 +36,28 @@ boundaries and use those instead of the rolling windows.
 
 Follow the sequence below exactly when those tools are available for the request context.
 
-1. `cms_list_cms_sections`: discover which content types exist. Only report on
-   types present in the app.
+1. `content_get` (`type: section`, `section_type` `article`, `event`,
+   `map`, `photo`, `video`, `sound`; one call per type): discover which
+   content types exist. Only report on types present in the app.
 2. **Published this week** — for each present type, list with recent sort:
-   - `cms_list_articles`, `cms_list_events`, `cms_list_maps`,
-     `cms_list_photos`, `cms_list_videos`, `cms_list_sounds`
-   - Keep items whose publication date falls within the lookback window.
-3. **Scheduled next week** — list schedulable types filtered to
-   `status=scheduled` / `stock` and keep items whose `publishedDate` falls
-   within the lookahead window (reuse `cms-editorial-calendar` logic).
+   - `content_get` (`type: article`, `event`, `map`, `photo`, `video` or
+     `sound`, `status: published`, `sort: recent`)
+   - Keep items whose `date` falls within the lookback window: a published
+     row has no `publishedDate` (only scheduled rows do), and `date` is
+     the editorial date shown on the item, not the moment it went live. A
+     photo or a map place carries no date: say so instead of counting it.
+     `sort: recent` orders by creation, so read past the first row older
+     than the window.
+3. **Scheduled next week** — list each schedulable type (article, event,
+   map, video, sound) with `status: scheduled` only, and keep items whose
+   `publishedDate` falls within the lookahead window (reuse
+   `cms-editorial-calendar` logic); the `stock` filter leaves scheduled
+   items out.
 4. Aggregate counts per type and pick the highlights (most recent / pinned).
 
 ## Tools used
 
-- `cms_list_cms_sections`
-- `cms_list_articles`, `cms_list_events`, `cms_list_maps`, `cms_list_photos`, `cms_list_videos`, `cms_list_sounds`
+- `content_get` (`type: section`; `type: article`, `event`, `map`, `photo`, `video`, `sound` lists)
 
 ## Output contract (exact sections required)
 
@@ -90,6 +97,8 @@ Do not replace this output with a one-line answer.
 - Only count items whose date is actually inside the window; exclude undated rows.
 - Report only content types the app actually has — no empty type sections.
 - On large datasets, paginate safely and state if output is partial.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 - This is the CMS digest; for shop/membership/community business recaps use the
   respective `weekly-digest` skill (names are intentionally namespaced by prefix).
 

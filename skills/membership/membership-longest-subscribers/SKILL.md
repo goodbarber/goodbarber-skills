@@ -30,10 +30,10 @@ Return two action-ready ranking tables to identify:
 ## Input contract
 
 - `top_n`: number of users to show in each table (default 10)
-- Optional filters when explicitly requested by the user:
-  - subscription type / plan name
-  - language / locale
-  - date window override (default behavior is full history)
+- Optional filters when explicitly requested by the user: subscription
+  type / plan name (the `name` of each row), date window override (default
+  behavior is full history). Subscriptions carry no language or locale:
+  say that this filter is not possible.
 
 Unless the user asks otherwise, use full subscription history.
 
@@ -42,11 +42,16 @@ Unless the user asks otherwise, use full subscription history.
 Use these exact definitions:
 
 1. **Committed subscription duration (per subscription line)**:
-   - `subscription_end_at - subscription_start_at`
+   - `expiration_date - start_date` of the row
    - Include the whole committed period even if the subscription started recently.
    - Example: if a user subscribed today for a 1-year plan, count 1 full year.
 2. **Total subscription duration (per user)**:
-   - Sum committed subscription durations across all subscription lines.
+   - Each member appears once, in the active list or in the expired list,
+     with their latest subscription; `first_subscription_date` gives when
+     the member first subscribed.
+   - Earlier subscriptions of the same member are not listed: the total is
+     the committed duration of the latest one; say so when ranking by
+     total duration.
 3. **Table 1 ranking population**:
    - Only users currently active now.
    - Sort by total subscription duration (descending).
@@ -60,13 +65,17 @@ Use these exact definitions:
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. Load active subscriptions:
-   - `classic_list_active_subscriptions`
+   - `members_get` (`type: active_subscription`), page by page (`page`
+     from 1, 10 records per page)
 2. Load expired subscriptions:
-   - `classic_list_expired_subscriptions`
-3. Build unified user-level aggregates from both datasets:
+   - `members_get` (`type: expired_subscription`), page by page
+   - When a row lacks a field below, read that subscription
+     (`subscription_id`).
+3. Build one row per member from both datasets (a member appears in one
+   list only):
    - identity fields: email, first name, last name
    - latest/current subscription type name
-   - total subscription duration
+   - committed duration of that subscription, and `first_subscription_date`
    - current active status
 4. Produce the 2 rankings from the same aggregate:
    - active-only by duration
@@ -75,8 +84,7 @@ Follow the sequence below exactly when those tools are available for the request
 
 ## Tools used
 
-- `classic_list_active_subscriptions`
-- `classic_list_expired_subscriptions`
+- `members_get` (`type: active_subscription`, `type: expired_subscription`)
 
 ## Output contract (exact sections required)
 
@@ -107,10 +115,12 @@ Do not replace this output with a one-line answer.
 - Prefer committed duration from start/end dates so annual plans count as one full year immediately.
 - Always include: email, first name, last name, and subscription type in all tables.
 - If subscription type is missing, render `Unknown`.
-- On large datasets, use server-side filtering/pagination safely and mention if results are partial.
+- On large datasets, paginate safely (the lists have no server-side filter, 10 records per page) and mention if results are partial.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it names and call again; never resend the same call unchanged.
 
 ## Next possible actions
 
 - Run `membership-subscription-audit` to inspect churn/at-risk users among the top lists.
-- Run `membership-push-broadcast` to send a targeted campaign to high-value subscribers.
+- Run `membership-push-targeted` (`audience: users`, with their `user_id`)
+  to send a campaign to these high-value subscribers.
 - Run `membership-weekly-digest` to publish leaderboard highlights in your weekly summary.

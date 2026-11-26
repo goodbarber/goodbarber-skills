@@ -40,20 +40,20 @@ On the first GoodBarber tool call, Claude Code opens the authorization page: pas
 
 #### 1. Connect the GoodBarber MCP
 
-You need to add the GoodBarber MCP server as a **custom connector** in your client. The server implements the **MCP 2026-07-28 protocol** over Streamable HTTP (earlier handshake-era clients still connect). The `/mcp/sse` path name is historical and kept only for backward compatibility.
+You need to add the GoodBarber MCP server as a **custom connector** in your client. The server implements the **MCP 2026-07-28 protocol** over Streamable HTTP (earlier handshake-era clients still connect).
 
 **MCP Server URLs:**
 
 | Setup | URL |
 |-------|-----|
-| Single app | `https://mcp.goodbarber.dev/mcp/sse` |
-| Multiple apps | `https://mcp.goodbarber.dev/<app_id>/mcp/sse` |
+| General address (one or several apps) | `https://mcp.goodbarber.dev/v2/mcp` |
+| One app's address | `https://mcp.goodbarber.dev/v2/<app_id>/mcp` |
 
-Replace `<app_id>` with your GoodBarber app ID if you manage multiple apps.
+Replace `<app_id>` in one app's address with your GoodBarber app ID. When one connection covers several apps, every tool call names its app with an `app` argument (the assistant reads the apps of the connection with `myapp_get_app` called without `app`); on one app's address, the tools take no `app` argument.
 
 > **Authentication:** the GoodBarber MCP server uses a browser-based OAuth flow.
 >
-> When your MCP client connects to the MCP endpoint, it may open an authorization page on `mcp.goodbarber.dev`. On that page, you will be asked to paste your **GoodBarber Public API key** and validate the authorization. Generate your Public API key from your app's GoodBarber backoffice, on the **Public API / MCP server** page.
+> When your MCP client connects to the MCP endpoint, it may open an authorization page in your browser. On that page, you will be asked to paste your **GoodBarber Public API key** and validate the authorization. Generate your Public API key from your app's GoodBarber backoffice, on the **Public API / MCP server** page.
 >
 > **Important:**
 > - Do **not** open the `/authorize` URL manually in your browser.
@@ -72,11 +72,11 @@ Replace `<app_id>` with your GoodBarber app ID if you manage multiple apps.
 **Claude Code (CLI):**
 
 ```bash
-# Single app
-claude mcp add goodbarber --transport http https://mcp.goodbarber.dev/mcp/sse
+# General address
+claude mcp add goodbarber --transport http https://mcp.goodbarber.dev/v2/mcp
 
-# Multiple apps
-claude mcp add goodbarber --transport http https://mcp.goodbarber.dev/<app_id>/mcp/sse
+# One app's address
+claude mcp add goodbarber --transport http https://mcp.goodbarber.dev/v2/<app_id>/mcp
 ```
 
 Then start a Claude Code session — on the first GoodBarber tool call, the CLI will open the GoodBarber authorization page in your browser. Paste your **Public API key** there and validate to complete the OAuth flow.
@@ -89,7 +89,7 @@ Add to your MCP configuration file (`.cursor/mcp.json`, `.vscode/mcp.json`, etc.
 {
   "mcpServers": {
     "goodbarber": {
-      "url": "https://mcp.goodbarber.dev/mcp/sse"
+      "url": "https://mcp.goodbarber.dev/v2/mcp"
     }
   }
 }
@@ -99,14 +99,14 @@ The first connection from your client triggers the OAuth flow in your browser �
 
 **Cline:**
 
-Open MCP Servers in Cline, choose "Remote server", transport Streamable HTTP, URL `https://mcp.goodbarber.dev/mcp/sse`, or add this to `cline_mcp_settings.json`:
+Open MCP Servers in Cline, choose "Remote server", transport Streamable HTTP, URL `https://mcp.goodbarber.dev/v2/mcp`, or add this to `cline_mcp_settings.json`:
 
 ```json
 {
   "mcpServers": {
     "goodbarber": {
       "type": "streamableHttp",
-      "url": "https://mcp.goodbarber.dev/mcp/sse",
+      "url": "https://mcp.goodbarber.dev/v2/mcp",
       "disabled": false,
       "autoApprove": []
     }
@@ -223,7 +223,7 @@ On the first GoodBarber tool call, Grok opens the authorization page in your bro
 | `shop-traffic-report` | App-level analytics: page views, launches, sessions, platforms |
 | `shop-kpi-monitor` | Threshold-based daily/weekly KPI health alerts |
 | `shop-weekly-digest` | Automated weekly business recap |
-| `shop-push-broadcast` | Compose, preview, schedule, and send a push notification to all customers |
+| `shop-push-broadcast` | Compose, preview, schedule, and send a push notification to everyone who installed the app |
 | `shop-push-targeted` | Compose, preview, schedule, and send a push to specific customers or prospects |
 
 </details>
@@ -234,7 +234,7 @@ On the first GoodBarber tool call, Grok opens the authorization page in your bro
 
 | Skill | Description |
 |-------|-------------|
-| `community-traffic-report` | App analytics: page views, launches, sessions by platform |
+| `community-traffic-report` | App analytics: page views, launches, sessions |
 | `community-push-broadcast` | Send a push to everyone or to specific community groups |
 | `community-push-targeted` | Send a push to specific community users |
 | `community-device-landscape` | Platform distribution, top devices, OS versions |
@@ -262,7 +262,7 @@ On the first GoodBarber tool call, Grok opens the authorization page in your bro
 | Skill | Description |
 |-------|-------------|
 | `membership-prospect-followup` | Prioritize membership prospects for conversion |
-| `membership-traffic-report` | App analytics: page views, launches, sessions by platform |
+| `membership-traffic-report` | App analytics: page views, launches, sessions |
 | `membership-push-broadcast` | Send a push notification to all eligible users |
 | `membership-push-targeted` | Send a push to specific users or subscription-status audiences |
 | `membership-device-landscape` | Platform distribution, top devices, OS versions |
@@ -296,7 +296,7 @@ Skills for managing editorial content — articles, agenda events, map points of
 |-------|-------------|
 | `cms-content-audit` | Detect incomplete content across all types (no cover, empty body, missing dates/coords) |
 | `cms-draft-review` | Surface stale drafts and unfinished content with a recommended next step |
-| `cms-paywall-audit` | IAP apps: check premium content has a coherent free preview (accessTier, maxFreeParagraphs) |
+| `cms-paywall-audit` | IAP apps: check premium content has a coherent free preview (access, free_blocks) |
 | `cms-stale-content-refresh` | Rank aging articles as refresh, re-promote, or retire candidates |
 
 </details>
@@ -358,10 +358,13 @@ Skills for managing editorial content — articles, agenda events, map points of
 
 All skills follow these rules:
 
-- **Pagination-aware** — Large datasets are filtered server-side, not blindly paginated
+- **Pagination-aware** — Large datasets are filtered server-side where the tools allow it; otherwise the scan is capped and the report says when it is partial
 - **Fuzzy matching** — Mention a product or collection by name; the skill resolves it
 - **Workflow chaining** — Every skill suggests 2–3 related skills to run next
 - **No destructive actions without confirmation** — Mutations always require explicit user validation
+- **No push without a yes** — A push notification leaves only after the user has seen its exact text, audience and time and said yes; once sent, it cannot be recalled
+- **Refusals fixed, not repeated** — A refused call names the argument to fix (`Refused (<code>): <message>`); the skill fixes it instead of resending the same call
+- **Unknown outcomes read, not repeated** — A write that answers `upstream_outcome_unknown` or `timeout` may have been applied: the skill reads the current state before writing again, and never sends that push again
 - **Structured output** — Every skill returns a formatted report, not a one-liner
 
 ---

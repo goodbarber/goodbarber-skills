@@ -29,24 +29,29 @@ open the back-office.
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. **Revenue & orders**:
-   - `shop_list_orders` (period) → revenue, order count, average basket
-2. **Traffic & engagement**:
-   - `shop_list_page_views` → catalog engagement
-   - `shop_list_launches`, `shop_list_unique_launches`
+   - `sales_get` (`type: order`, `created_from`, `created_to`, exactly
+     `YYYY-MM-DDTHH:MM` in UTC) for the week and the week before →
+     revenue, order count, average basket (leave `CANCELLED` orders out).
+2. **Traffic & engagement** (`start_date`, `end_date` as `YYYY-MM-DD`):
+   - `stats_get` (`metric: page_views`) → screens viewed across the whole
+     app (not per product)
+   - `stats_get` (`metric: launches`), `stats_get` (`metric: unique_launches`)
+   - `stats_get` (`metric: session_times`) → sessions per duration band,
+     day by day (no average): the share of sessions of 3 min or more
 3. **Promocodes**:
-   - `shop_list_promocodes_amount` (and variants) → list codes whose
-     `start_at`/`end_at` window overlaps the reporting week. This gives
-     "codes live this week", **not** usage counts — per-code redemption
-     metrics are not exposed by these list tools.
-4. **Top products**: compute top 5 sales from the order aggregation.
+   - `catalog_get` (`type: promo_code`, no `promo_scope`: the four scopes
+     at once) → list codes whose validity window overlaps the reporting
+     week. This gives "codes live this week". The orders of step 1 carry
+     the id of the promo code they used: count them for the uses of each
+     code this week.
+4. **Top products**: compute top 5 sales from the order lines.
 5. **Alerts**: stock-outs (delegate to `shop-stock-check` on demand).
 6. Final markdown report.
 
 ## Tools used
 
-- `shop_list_orders`, `shop_list_products`, `shop_list_page_views`
-- `shop_list_launches`, `shop_list_unique_launches`
-- `shop_list_promocodes_amount` (and variants)
+- `sales_get` (`type: order`), `catalog_get` (`type: promo_code`; `type: product` for labels)
+- `stats_get` (`metric`: `page_views`, `launches`, `unique_launches`, `session_times`)
 - Delegates to `shop-best-sellers`, `shop-stock-check`,
   `shop-traffic-report` if the user wants to drill into a section.
 
@@ -65,15 +70,15 @@ The final answer MUST include all sections shown in this output template, in the
 
 ## 📈 Traffic
 - Launches: 18,200 (+7%)
-- Avg session: 2m14
+- Sessions of 3 min or more: 38% (+3 pts)
 
 ## 🎟️ Promocodes live this week
-- SPRING20 (amount, -20%) — ends 2026-04-30
-- WELCOME10 (amount, -10%) — no expiration
+- SPRING20 (ALL, -20%) — ends 2026-04-30 — used in 14 orders
+- WELCOME10 (ALL, -10%) — no expiration — used in 3 orders
 
 ## 📣 Pushes sent
-- Send-log is not exposed by the API; section omitted unless the user
-  tracked pushes externally.
+- Sent notifications cannot be listed with these tools; section omitted
+  unless the user tracked pushes externally.
 
 ## ⚠️ Alerts
 - 3 products critically out of stock
@@ -87,6 +92,9 @@ Do not replace this output with a one-line answer.
 - If data is too sparse (launch week, not enough data), say so.
 - **Large datasets**: filter server-side on the 7-day window for every
   list call. Do not full-paginate the whole order table.
+- If a figure is unavailable, write "n/a" instead of another figure.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 
 ## Next possible actions
 - Run `shop-best-sellers` to expand the top-products section.

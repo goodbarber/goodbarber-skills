@@ -28,82 +28,95 @@ its start/end time or description.
 ## Input contract
 
 Before starting, gather from the user:
-- Title (required)
-- Target category / section (required — resolved to a category id)
-- `sortDate`: event **start** instant — required, ISO datetime **with timezone offset**
-- `endDate`: event **end** instant — required, must be after `sortDate`
-- Optional `date`: editorial listing date (display metadata only)
-- Optional `allDay` flag (when true, `endDate` may equal `sortDate`)
-- Optional body blocks (ordered): `text`, `quote`, `photo` (`originalThumbnail`), `embed` (`embedUrl`)
+- Title (required, 250 characters at most)
+- Target category (required — resolved to a category id)
+- `starts_at`: event **start** — required, RFC 3339 **with a timezone
+  offset**, for example `2026-12-12T20:00:00+01:00`
+- `ends_at`: event **end** — required, after `starts_at` (the same day or
+  later when `all_day` is true)
+- Optional `date`: date shown on the item (display metadata only)
+- Optional `all_day` flag
+- Optional `address`, `latitude`, `longitude`, `email`, `phone`,
+  `tickets_url`, `event_url`, `summary`
+- Optional body blocks (ordered): `text`, `quote` (their `text`), `photo`
+  (its `image`; `is_thumbnail: true` for the cover), `embed` (its
+  `embed`: iframe HTML or embed code; a bare link works only for YouTube
+  or Vimeo)
 - Optional publication control: `status` (`published` / `draft` / `stock`),
-  `publishedDate` (future ISO, **only with `status=stock`**), `publicationEndDate`
-- Optional `accessTier` (`free` / `premium`) — **IAP apps only**
+  `publish_at` (future, **only with `status: stock`**), `unpublish_at`
+- Optional `access` (`free` / `premium`) — **apps that sell access only**
 
 ## Required Tool Workflow (strict order)
 
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. **Pre-flight discovery**:
-   - `cms_list_cms_sections` with `type='agenda'` → resolve target category ids.
+   - `content_get` (`type: section`, `section_type: event`) → resolve the
+     target category ids.
    - **Name → ID resolution**: fuzzy-match a named category on the list; if
      ambiguous, ask the user to pick from a numbered list. Never guess.
 2. **Preview (dry-run)**:
    - Show a full summary: title, category, start/end datetimes (with timezone),
-     status, and the ordered body blocks.
+     status (a new event is published at once unless `status` says
+     otherwise), and the ordered body blocks.
    - **Require explicit confirmation** before any mutation.
-3. **Create the event**:
-   - `cms_create_event` with `title`, `categories`, `sortDate`, `endDate`,
-     `status`, and any optional metadata.
-   - `cms_get_event` to verify and capture the new event id.
-4. **Create body paragraphs (in order)**:
-   - For each block, `cms_create_event_paragraph` with the event id and `type`
-     (`text`/`quote` need `content`; `photo` needs `originalThumbnail`; `embed`
-     needs `embedUrl`).
-5. **Reorder if needed**:
-   - `cms_list_event_paragraphs` then `cms_reorder_event_paragraphs` with a
-     **full permutation of every returned paragraph id**.
-6. **Final verification**:
-   - `cms_get_event` + `cms_list_event_paragraphs` → show the full state.
+3. **Create the event with its body**:
+   - `content_add` (`type: event`, no `content_id`) with `title`,
+     `category_ids`, `starts_at`, `ends_at`, `status`, the optional fields,
+     and `blocks`: up to 10 blocks in reading order, in the same call.
+   - Keep the `content_id` the answer gives. More blocks: `content_add`
+     (`type: event`, `content_id`, `blocks`), up to 10 per call.
+4. **Reorder if needed**:
+   - `content_get` (`type: event`, `content_id`, `with_blocks: true`) then
+     `content_change` (`type: event`, `content_id`, `block_order`) with
+     **every block id of the event, once each**.
+5. **Final verification**:
+   - `content_get` (`type: event`, `content_id`, `with_blocks: true`) →
+     show the full state. When a write's answer carries
+     `verification_tools`, read with them before saying it is done.
 
 ## Tools used
 
-- `cms_list_cms_sections`
-- `cms_create_event`, `cms_get_event`, `cms_update_event`
-- `cms_create_event_paragraph`, `cms_list_event_paragraphs`
-- `cms_reorder_event_paragraphs`
-
-Do not replace this output with a one-line answer.
+- `content_get` (`type: section`, `type: event`)
+- `content_add` (`type: event`)
+- `content_change` (`type: event`, to reorder or fix a field)
 
 ## Guardrails (hard rules)
 
-- **Dates are the most error-prone part**: `sortDate` and `endDate` must be ISO
-  datetimes **with a timezone offset**; `endDate` must be after `sortDate`
-  (or on/after it when `allDay` is true). Do not submit naive datetimes.
+- **Dates are the most error-prone part**: `starts_at` and `ends_at` must be
+  RFC 3339 datetimes **with a timezone offset**; `ends_at` must be after
+  `starts_at` (or the same day or later when `all_day` is true). Do not
+  submit naive datetimes.
 - **Timezone**: for relative dates ("Friday 7pm", "next week") confirm the
   intended timezone before building the offset. Never assume.
-- **Scheduling**: `publishedDate` is valid only with `status=stock` and must be
-  in the future. Do not confuse it with `sortDate` (the event time).
-- **No rollback**: if the event is created but a paragraph fails, leave it as-is
-  and list what's missing so the user can resume.
-- **Image inputs**: photo paragraphs accept a public http(s) URL or base64 for
-  `originalThumbnail`; local paths are not readable by the server.
-- **Paywall is IAP-only**: only set `accessTier` (`free`/`premium`) when the app
-  sells in-app purchases.
-- **`meta_get_tool_plan` discipline**: only on a parameter-shape failure, never preventively.
+- **Scheduling**: `publish_at` is valid only with `status: stock` and must be
+  in the future. Do not confuse it with `starts_at` (the event time).
+- **No rollback**: if the event is created but a block call fails, leave it
+  as-is and list what's missing so the user can resume.
+- **Coordinates**: never make them up from an address — ask the user.
+- **Image inputs**: photo blocks accept a public http(s) URL, a data URI or
+  base64; local paths are not readable by the server.
+- **Paid access**: only set `access` (`free`/`premium`) when the app sells
+  access.
+- **Refusals**: a refused call reads `Refused (<code>): <message>`; fix the
+  argument it names and call again; never resend the same call unchanged.
+- An answer `upstream_outcome_unknown`, alone or as the `cause` of a
+  `partially_done`, is not a refusal: the write was sent and may have been
+  applied; so may a write that answers `timeout`, unless its message says
+  nothing was sent. Never call it again as it is: read the current state
+  with `content_get` first, then write only what is still missing.
 
 ## Output contract (exact sections required)
-
-The final answer MUST include all sections shown in this output template, in the same order.
 
 At each step, log ✅ / ❌, the created id, and the verification result.
 
 Final summary:
 ```
-Event "X" created — ID: event_123
+Event "X" created — ID: 123
 - Category: Y
-- Start: YYYY-MM-DDTHH:MM±HH:MM · End: YYYY-MM-DDTHH:MM±HH:MM
-- Status: published (or: scheduled for YYYY-MM-DDTHH:MM)
-- 2 body paragraphs ✅
+- Start: YYYY-MM-DDTHH:MM:SS±HH:MM · End: YYYY-MM-DDTHH:MM:SS±HH:MM
+- Status: published (or: scheduled for YYYY-MM-DDTHH:MM:SS±HH:MM)
+- 2 body blocks ✅
 ```
 
 ## Next possible actions

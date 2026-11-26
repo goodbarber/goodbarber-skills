@@ -27,21 +27,24 @@ pass, batching uploads correctly and verifying the result.
 ## Input contract
 
 Before starting, gather from the user:
-- Target gallery section (required — resolved to a photo section id)
+- Target gallery section (required — resolved to a photo section id). If
+  the gallery does not exist yet, it is a new page of the app, added with
+  `myapp_add`, not with these tools.
 - An ordered list of images, each with:
   - `image` (required): public http(s) URL or base64 payload
   - Optional `title`
-  - Optional `description` (set via update after upload)
-- Optional `status`: `published` or `stock` (scheduled). **Note: photos do not
-  support a `draft` status.**
+  - Optional `description` (description or caption of the photo)
+- Optional `status`: `published` or `stock` (set aside, not visible; a
+  photo cannot be scheduled). **Note: photos do not support a `draft`
+  status.**
 
 ## Required Tool Workflow (strict order)
 
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. **Pre-flight discovery**:
-   - `cms_list_cms_sections` with `type='photo'` → resolve the target gallery
-     section id.
+   - `content_get` (`type: section`, `section_type: photo`) → resolve the
+     target gallery section id.
    - **Name → ID resolution**: fuzzy-match a named gallery on the list; if
      ambiguous, ask the user to pick from a numbered list. Never guess.
 2. **Preview (dry-run)**:
@@ -49,35 +52,49 @@ Follow the sequence below exactly when those tools are available for the request
      how many upload batches will run (10 images max per batch).
    - **Require explicit confirmation** before any upload.
 3. **Batch-upload images**:
-   - `cms_create_photos` with the `section` and a `photos` array (**1–10 entries
-     per call**). Split larger sets into successive batches of ≤10.
-4. **Set per-photo metadata** (if titles/descriptions were given but not in upload):
-   - `cms_update_photo` per photo to set `title`, `description`, or `status`.
+   - `content_add` (`type: photo`, `section_id`, `photos`): **1–10 entries
+     per call**, each with its `image` and optional `title`, `description`
+     and `status`. Split larger sets into successive batches of ≤10.
+4. **Set per-photo metadata** (if titles/descriptions were not in the upload):
+   - `content_change` (`type: photo`, `content_id`) per photo to set
+     `title`, `description`, or `status`.
 5. **Final verification**:
-   - `cms_list_photos` for the same section → confirm the new photos appear and
-     show the count.
+   - `content_get` (`type: photo`, `section_id`) for the same gallery →
+     confirm the new photos appear and show the count.
 
 ## Tools used
 
-- `cms_list_cms_sections`
-- `cms_create_photos`, `cms_list_photos`, `cms_update_photo`
+- `content_get` (`type: section`, `type: photo`)
+- `content_add` (`type: photo`), `content_change` (`type: photo`)
 
 Do not replace this output with a one-line answer.
 
 ## Guardrails (hard rules)
 
-- **Batch size**: `cms_create_photos` accepts **at most 10 images per call**.
-  Never send more than 10 — split into batches and report each batch result.
+- **Batch size**: `content_add` (`type: photo`) accepts **at most 10 photos
+  per call**. Never send more than 10 — split into batches and report each
+  batch result.
 - **Image inputs**: each entry needs a non-empty `image` as a public http(s)
-  URL or base64 payload. Local filesystem paths are not readable by the server.
-- **Status**: photos only support `published` or `stock` (scheduled). Do not pass
-  `draft`.
+  URL, a data URI or a base64 payload. Local filesystem paths are not
+  readable by the server.
+- **Status**: photos only support `published` or `stock`; do not pass
+  `draft`, and never promise a publication date for a photo.
 - **No image replacement in place**: image bytes cannot be changed by update —
-  to replace an image, delete (`cms_delete_photo`) then re-upload.
-- **No gallery reordering tool**: there is no photo-reorder endpoint; upload in
-  the desired order. Do not promise reordering after upload.
+  to replace an image, delete (`content_remove`, `type: photo`, `target:
+  item`, after the user's yes: it cannot be undone) then re-upload.
+- **No gallery reordering tool**: photos cannot be reordered with these
+  tools. Upload them in the desired order, without promising the order in
+  which the app shows them, nor a reordering after upload.
 - **No rollback**: if a later batch fails, leave already-uploaded photos as-is
   and report exactly which batch failed.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
+- An answer `upstream_outcome_unknown`, alone or as the `cause` of a
+  `partially_done`, is not a refusal: the write was sent and may have been
+  applied; so may a write that answers `timeout`, unless its message says
+  nothing was sent. Never call it again as it is: read the current state
+  with `content_get` first, then write only what is still missing; a
+  removal may be done already.
 
 ## Output contract (exact sections required)
 
@@ -97,5 +114,7 @@ Total photos now in gallery: N
 
 ## Next possible actions
 - Run `cms-content-audit` to flag photos still missing titles/captions.
-- Run `cms-editorial-calendar` if photos were scheduled (`stock`) for later.
+- Publish photos set aside (`stock`) later with `content_change`
+  (`type: photo`, `content_id`, `status: published`), on the user's
+  request.
 - Send a push (`*-push-broadcast`) to announce the new gallery.

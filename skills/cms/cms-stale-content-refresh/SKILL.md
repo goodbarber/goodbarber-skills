@@ -34,18 +34,23 @@ user can decide what to refresh, re-promote, or retire — sorted by staleness.
 
 Follow the sequence below exactly when those tools are available for the request context.
 
-1. `cms_list_cms_sections` with `type='article'`: resolve article categories
-   (and apply the user's category filter if any).
-2. `cms_list_articles` with `status=published`, recent sort:
-   - Page to reach the **oldest** items (the tail of a recent-first sort), or
-     sort alphabetically and read dates. Do not blind-paginate huge sets —
-     narrow by category if the section is large.
+1. `content_get` (`type: section`, `section_type: article`): resolve article
+   categories (and apply the user's category filter if any, with
+   `category_ids`).
+2. `content_get` (`type: article`, `status: published`, `sort: recent`,
+   `sort_order: ASC`): the first-created items come first (`recent`
+   orders by creation, not by `date`), so page on (`page`, `per_page` up
+   to 100) through the whole category rather than stopping at the
+   threshold. Each row carries the id, title, date, pinned flag and
+   categories. Do not blind-paginate huge sets — narrow by category if the
+   section is large.
 3. Compute each article's age from its date and bucket:
    - `Aging` (`stale_months` to 2× `stale_months`)
    - `Stale` (2×–3× `stale_months`)
    - `Very stale` (> 3× `stale_months`)
-4. For top candidates, `cms_get_article` only to enrich (category, pinned flag,
-   last meaningful date) before recommending.
+4. For top candidates, `content_get` (`type: article`, `content_id`) only to
+   add the summary (`leadin`) before recommending; a read has no date of
+   last change, only the same `date` as the list.
 5. Recommend per item:
    - **Refresh** — still relevant, update content/date
    - **Re-promote** — evergreen, push again
@@ -53,9 +58,8 @@ Follow the sequence below exactly when those tools are available for the request
 
 ## Tools used
 
-- `cms_list_cms_sections`
-- `cms_list_articles`
-- `cms_get_article` (targeted enrichment only)
+- `content_get` (`type: section`, `type: article`)
+- `content_get` with `content_id` (targeted enrichment only)
 
 ## Output contract (exact sections required)
 
@@ -89,6 +93,8 @@ Do not replace this output with a one-line answer.
   `Unknown` rather than guessing.
 - On large libraries, scope by category and state if output is partial.
 - Thresholds are tunable (`stale_months`); adjust without restarting.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 
 ## Next possible actions
 - Run `cms-article-restructure` to reorganize an article being refreshed.

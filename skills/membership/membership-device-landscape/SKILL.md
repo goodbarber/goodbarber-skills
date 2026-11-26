@@ -42,12 +42,17 @@ If the user asks for more rows, use their value.
 
 Follow the sequence below exactly when those tools are available for the request context.
 
+These figures cover the whole life of the app: `stats_get` takes no dates
+for them.
+
 1. Load platform/device totals:
-   - `classic_list_devices_global`
+   - `stats_get` (`metric: devices`)
 2. Load OS-version totals:
-   - `classic_list_os_versions_global`
+   - `stats_get` (`metric: os_versions`, `platform`), one call per platform:
+     `android`, `html5` (the web app), `ipad`, `iphone`. `platform` is
+     required with this metric.
 3. (Optional consistency check):
-   - `classic_list_mobile_os_distribution` to align platform naming if needed.
+   - `stats_get` (`metric: mobile_os_distribution`) to align platform naming if needed.
 4. Build rankings:
    - Table 1: platforms by total devices, descending.
    - Table 2: for each platform, top N device names, descending by count.
@@ -59,9 +64,9 @@ Follow the sequence below exactly when those tools are available for the request
 
 ## Tools used
 
-- `classic_list_devices_global`
-- `classic_list_os_versions_global`
-- `classic_list_mobile_os_distribution` (optional normalization)
+- `stats_get` (`metric: devices`)
+- `stats_get` (`metric: os_versions`, one call per platform)
+- `stats_get` (`metric: mobile_os_distribution`, optional normalization)
 
 ## Output contract (exact sections required)
 
@@ -141,7 +146,8 @@ Do not replace this output with a one-line answer.
 - If a label is missing, render `Unknown`.
 - If totals are missing, render `n/a` and state the limitation.
 - On large datasets, prefer server-side aggregation endpoints; do not fabricate counts.
-- If device analytics tools are not available in the current app context, stop and clearly say device analytics are not exposed for this context.
+- If `stats_get` does not offer these metrics on this app (its allowed values for `metric` say so), stop and clearly say device analytics are not exposed for this context.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it names and call again; never resend the same call unchanged.
 - Never collapse the output into prose-only summaries.
 - Never omit one of the 3 tables.
 - Even when the user asks a narrow question (for example "which devices?"),

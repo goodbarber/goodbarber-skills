@@ -1,6 +1,6 @@
 # Installing GoodBarber MCP with an AI agent
 
-This file guides an AI coding agent (Cline, Claude Code, Cursor, Codex, Windsurf...) through the setup. Nothing runs locally: the GoodBarber MCP server is hosted at `https://mcp.goodbarber.dev/mcp/sse` (Streamable HTTP, MCP 2026-07-28 protocol; the path name is historical).
+This file guides an AI coding agent (Cline, Claude Code, Cursor, Codex, Windsurf...) through the setup. Nothing runs locally: the GoodBarber MCP server is hosted at `https://mcp.goodbarber.dev/v2/mcp` (Streamable HTTP, MCP 2026-07-28 protocol).
 
 ## 1. Add the remote server
 
@@ -11,7 +11,7 @@ This file guides an AI coding agent (Cline, Claude Code, Cursor, Codex, Windsurf
   "mcpServers": {
     "goodbarber": {
       "type": "streamableHttp",
-      "url": "https://mcp.goodbarber.dev/mcp/sse",
+      "url": "https://mcp.goodbarber.dev/v2/mcp",
       "disabled": false,
       "autoApprove": []
     }
@@ -19,15 +19,15 @@ This file guides an AI coding agent (Cline, Claude Code, Cursor, Codex, Windsurf
 }
 ```
 
-**Claude Code** — `claude mcp add goodbarber --transport http https://mcp.goodbarber.dev/mcp/sse`
+**Claude Code** — `claude mcp add goodbarber --transport http https://mcp.goodbarber.dev/v2/mcp`
 
-**Cursor / VS Code / Windsurf** — add `{"mcpServers": {"goodbarber": {"url": "https://mcp.goodbarber.dev/mcp/sse"}}}` to the MCP configuration file.
+**Cursor / VS Code / Windsurf** — add `{"mcpServers": {"goodbarber": {"url": "https://mcp.goodbarber.dev/v2/mcp"}}}` to the MCP configuration file.
 
-**Codex CLI** — `codex mcp add goodbarber --url https://mcp.goodbarber.dev/mcp/sse` then `codex mcp login goodbarber`
+**Codex CLI** — `codex mcp add goodbarber --url https://mcp.goodbarber.dev/v2/mcp` then `codex mcp login goodbarber`
 
-**Gemini CLI** — `gemini mcp add --transport http goodbarber https://mcp.goodbarber.dev/mcp/sse` (or `gemini extensions install https://github.com/goodbarber/goodbarber-skills`)
+**Gemini CLI** — `gemini mcp add --transport http goodbarber https://mcp.goodbarber.dev/v2/mcp` (or `gemini extensions install https://github.com/goodbarber/goodbarber-skills`)
 
-**Grok Build** — `grok mcp add --transport http goodbarber https://mcp.goodbarber.dev/mcp/sse` (or install the plugin with the 44 skills: `grok plugin install goodbarber/goodbarber-skills --trust`)
+**Grok Build** — `grok mcp add --transport http goodbarber https://mcp.goodbarber.dev/v2/mcp` (or install the plugin with the 44 skills: `grok plugin install goodbarber/goodbarber-skills --trust`)
 
 ## 2. Authorize
 
@@ -37,7 +37,7 @@ The tools exposed to the session depend on the rights granted to that token in t
 
 ## 3. Verify
 
-Call a read-only tool, for example `shop_list_collections` (shop apps) or `cms_list_sections` (content apps). Every tool declares `readOnlyHint` / `destructiveHint` annotations, so write tools prompt for confirmation.
+Call a read-only tool, for example `catalog_get` with `type: collection` (shop apps) or `content_get` with `type: section` (content apps). Every tool declares `readOnlyHint` / `destructiveHint` annotations, so write tools prompt for confirmation. A refused call reads `Refused (<code>): <message>` and names the argument to fix.
 
 ## 4. Optional: install the 44 skills
 
@@ -51,7 +51,7 @@ Use `--all` to install every skill for every supported agent.
 
 ## Several apps
 
-Each token is tied to one app. Add one server per app with `https://mcp.goodbarber.dev/<app_id>/mcp/sse` and authorize each one with its own token.
+When one connection covers several apps, every tool call takes an `app` argument: read the apps of the connection with `myapp_get_app` called without `app`, then pass the id. To bind a server to one app, add it with that app's own address, `https://mcp.goodbarber.dev/v2/<app_id>/mcp` (with the app's ID in place of `<app_id>`), and authorize it for that app; there the tools take no `app` argument.
 
 ## Troubleshooting
 

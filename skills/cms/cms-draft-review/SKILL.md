@@ -34,18 +34,24 @@ in draft forever — each item paired with a concrete next step.
 
 Follow the sequence below exactly when those tools are available for the request context.
 
-1. `cms_list_cms_sections`: discover which content types exist. Review only the
-   types present (articles, agenda, maps, video). **Photos have no `draft`
-   status — exclude them.**
+1. `content_get` (`type: section`, `section_type` `article`, `event`,
+   `map`, `video`; one call per type): discover which content types exist.
+   Review only the types present. **Photos have no `draft` status —
+   exclude them.**
 2. For each present type, list drafts:
-   - `cms_list_articles`, `cms_list_events`, `cms_list_maps`, `cms_list_videos`
-     filtered to `status=draft`.
+   - `content_get` (`type: article`, `event`, `map` or `video`,
+     `status: draft`), page by page. A list row carries the id, title,
+     date (a map place has none: give its age as unknown), event start and
+     end (`sortDate`, `endDate`) and categories.
 3. For each draft, assess completeness against minimum-publish rules:
    - Article/video: has a body / embed and a category
    - Event: has valid `sortDate` / `endDate`
    - Map: has address + coordinates
-   - Use `cms_get_*` / `cms_list_*_paragraphs` only to confirm suspect items.
-4. Compute age from the item date and bucket:
+   - The category and the event dates are in the list; the body, the
+     address and the coordinates need `content_get` (`content_id`,
+     `with_blocks: true` for the body), one item per call: only to
+     confirm suspect items.
+4. Compute age from the item date (unknown for a map place) and bucket:
    - `Fresh` (≤ `stale_after_days`)
    - `Stale` (> `stale_after_days`)
    - `Abandoned` (> 90 days)
@@ -56,9 +62,8 @@ Follow the sequence below exactly when those tools are available for the request
 
 ## Tools used
 
-- `cms_list_cms_sections`
-- `cms_list_articles`, `cms_list_events`, `cms_list_maps`, `cms_list_videos`
-- `cms_get_*`, `cms_list_*_paragraphs` (targeted confirmation only)
+- `content_get` (`type: section`; `type: article`, `event`, `map`, `video` with `status: draft`)
+- `content_get` with `content_id` (targeted confirmation only)
 
 ## Output contract (exact sections required)
 
@@ -95,8 +100,18 @@ Do not replace this output with a one-line answer.
   deleting an old-but-complete draft.
 - On large datasets, paginate safely and state if output is partial.
 - Thresholds are tunable (`stale_after_days`); adjust without restarting.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
+- An answer `upstream_outcome_unknown`, alone or as the `cause` of a
+  `partially_done`, is not a refusal: the write was sent and may have been
+  applied; so may a write that answers `timeout`, unless its message says
+  nothing was sent. Never call it again as it is: read the current state
+  with `content_get` first, then write only what is still missing; a
+  removal may be done already.
 
 ## Next possible actions
 - Run `cms-article-publish` to finish and publish a specific article draft.
 - Run `cms-content-audit` to see exactly what each "need finishing" draft lacks.
-- Use the relevant `cms_update_*` tool to publish a "ready" draft after review.
+- Publish a "ready" draft after review with `content_change` (`status:
+  published`), on the user's request; a deletion (`content_remove`) cannot
+  be undone.

@@ -2,8 +2,9 @@
 name: cms-editorial-calendar
 description: |
   Build a forward-looking CMS editorial calendar: scheduled publications
-  (status=stock with a future publishedDate), upcoming agenda events, and
-  content set to auto-unpublish (publicationEndDate), grouped into urgency
+  (read back with status `scheduled` and their go-live time in
+  `publishedDate`), upcoming agenda events, and content set to
+  auto-unpublish (publicationEndDate), grouped into urgency
   buckets. Read-only. Use by default whenever the user wants to know what is
   scheduled to go live, which events are coming up, or what content expires
   soon, even indirectly or with approximate wording. Prefer this skill over
@@ -39,18 +40,24 @@ boundaries and use those boundaries instead of `window_days`.
 
 Follow the sequence below exactly when those tools are available for the request context.
 
-1. `cms_list_cms_sections`: discover which content types/sections exist. Scan
-   only the types present (and any type/category the user restricted to).
+1. `content_get` (`type: section`, `section_type` `article`, `event`,
+   `map`, `video`, `sound`; one call per type): discover which content
+   types/sections exist. Scan only the types present (and any
+   type/category the user restricted to, with `category_ids`).
 2. **Scheduled publications** (going live in the window):
-   - For each schedulable type, list with the scheduled status:
-     `cms_list_articles`, `cms_list_events`, `cms_list_maps`,
-     `cms_list_videos` filtered to `status=scheduled` (and `stock`).
+   - For each schedulable type (article, event, map, video, sound), list
+     with `content_get` and `status: scheduled`, page by page: a scheduled
+     item carries its go-live time in `publishedDate`; the `stock` filter
+     leaves scheduled items out.
    - Keep rows whose `publishedDate` falls within the window.
 3. **Upcoming events** (happening in the window):
-   - `cms_list_events` → keep rows whose `sortDate` (event start) falls within
-     the window. This is independent of publication status.
+   - `content_get` (`type: event`) → keep rows whose `sortDate` (event
+     start) falls within the window. This is independent of publication
+     status.
 4. **Expiring content** (auto-unpublishing in the window):
-   - Across listed items, keep rows with a `publicationEndDate` within the window.
+   - Also list each type with `status: published`, and keep the rows
+     (published, scheduled or event) whose `publicationEndDate` falls
+     within the window.
 5. **Enrich and bucket** each retained row:
    - Title, type, category
    - Relevant date (publishedDate / sortDate / publicationEndDate)
@@ -67,9 +74,8 @@ Follow the sequence below exactly when those tools are available for the request
 
 ## Tools used
 
-- `cms_list_cms_sections`
-- `cms_list_articles`, `cms_list_events`, `cms_list_maps`, `cms_list_videos`
-- `cms_get_*` (only to confirm a date when a list row is ambiguous)
+- `content_get` (`type: section`; `type: article`, `event`, `map`, `video` lists)
+- `content_get` with `content_id` (only to confirm a date when a list row is ambiguous)
 
 ## Output contract (exact sections required)
 
@@ -113,6 +119,8 @@ Do not replace this output with a one-line answer.
 - **Timezone**: report dates consistently; if the user gives a relative window,
   confirm the timezone, defaulting to UTC if unknown.
 - On large datasets, paginate safely and state explicitly if output is partial.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 - For short prompts like "what's coming up?" always render the full sections
   (`Window`, `Scheduled publications`, `Upcoming events`, `Expiring content`,
   `Priority breakdown`), not a plain list.

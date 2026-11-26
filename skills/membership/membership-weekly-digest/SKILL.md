@@ -29,21 +29,24 @@ having to open the back-office.
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. **Subscriptions**:
-   - `classic_list_active_subscriptions` +
-     `classic_list_expired_subscriptions` → net subscriber delta
-2. **Traffic**:
-   - `classic_list_launches`, `classic_list_unique_launches`
-   - `classic_list_session_times`
+   - `members_get` (`type: active_subscription`) +
+     `members_get` (`type: expired_subscription`), page by page (10
+     records per page) → net subscriber delta from their start and
+     expiration dates. The pages are sorted by last transaction, the most
+     recent first, not by expiration date: read them all, or say that a
+     sample of the first pages misses expirations.
+2. **Traffic** (`start_date`, `end_date` as `YYYY-MM-DD`, for the week
+   and the week before):
+   - `stats_get` (`metric: launches`), `stats_get` (`metric: unique_launches`)
+   - `stats_get` (`metric: session_times`)
 3. **At-risk** (delegate to `membership-subscription-audit` for details).
 4. **Alerts**: at-risk subscriptions (expiration < 7 d), recent churn.
 5. Final markdown report.
 
 ## Tools used
 
-- `classic_list_active_subscriptions`,
-  `classic_list_expired_subscriptions`
-- `classic_list_launches`, `classic_list_unique_launches`
-- `classic_list_session_times`
+- `members_get` (`type: active_subscription`, `type: expired_subscription`)
+- `stats_get` (`metric`: `launches`, `unique_launches`, `session_times`)
 - Delegates to `membership-traffic-report`, `membership-subscription-audit`
   if the user wants to drill into a section.
 
@@ -61,14 +64,14 @@ The final answer MUST include all sections shown in this output template, in the
 
 ## 📈 Traffic
 - Launches: 18,200 (+7%)
-- Avg session: 2m14
+- Sessions of 3 min or more: 38% (+3 pts)
 
 ## ⚠️ Alerts
 - 5 subscriptions expire within 3 d
 ```
 
-> Note: the API does not expose a broadcast list, so a "pushes sent
-> this week" section cannot be produced from the tool catalog alone.
+> Note: sent notifications cannot be listed with these tools, so a
+> "pushes sent this week" section cannot be produced from them alone.
 > Omit it, or ask the user to track sends externally if they want it.
 
 Do not replace this output with a one-line answer.
@@ -77,11 +80,15 @@ Do not replace this output with a one-line answer.
 
 - Digest is 100% read-only. No side effects.
 - If data is too sparse (launch week, not enough data), say so.
-- **Large datasets**: filter server-side on the 7-day window for every
-  list call.
+- **Large datasets**: filter server-side on the 7-day window where a list
+  call allows it (`stats_get` dates); the subscription lists have no
+  server-side filter: page through them and say if the count is partial.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 
 ## Next possible actions
 - Run `membership-subscription-audit` to drill into the at-risk list.
 - Run `membership-traffic-report` for the full analytics view.
-- Run `membership-push-broadcast` if the digest surfaces an actionable
-  churn signal.
+- Run `membership-push-targeted` (`audience: expired_subscribers`, or
+  `users` with their `user_id`) if the digest surfaces an actionable churn
+  signal.

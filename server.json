@@ -3,7 +3,7 @@
   "name": "dev.goodbarber/goodbarber-public-mcp",
   "title": "GoodBarber",
   "description": "No-code app builder: manage your GoodBarber mobile app, shop, community and content. MCP 2026-07-28.",
-  "version": "1.2.1",
+  "version": "2.0.0",
   "repository": {
     "url": "https://github.com/goodbarber/goodbarber-skills",
     "source": "github"
@@ -12,7 +12,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://mcp.goodbarber.dev/mcp/sse"
+      "url": "https://mcp.goodbarber.dev/v2/mcp"
     }
   ],
   "_meta": {

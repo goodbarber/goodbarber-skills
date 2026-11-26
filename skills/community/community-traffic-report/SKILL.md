@@ -33,29 +33,32 @@ paste into a report or share in a meeting.
 
 Follow the sequence below exactly when those tools are available for the request context.
 
-1. **Parallel analytics calls**:
-   - `classic_list_page_views` (current + previous period for delta)
-   - `classic_list_launches`, `classic_list_unique_launches`
-   - `classic_list_session_times`
-   - `classic_list_downloads_global`, `classic_list_downloads`
-   - `classic_list_devices_global`
-   - `classic_list_mobile_os_distribution`
-   - `classic_list_os_versions_global`
-   - `classic_list_page_views_per_weekday`
-2. **Aggregation**: totals, averages, top pages, peak day, DAU/MAU where
-   the data allows.
+1. **Parallel analytics calls**, one `metric` per `stats_get` call:
+   - Day by day over a period (`start_date`, `end_date` as `YYYY-MM-DD`;
+     the last 30 days when omitted), for the current and the previous
+     period: `stats_get` (`metric: page_views`), (`metric: launches`),
+     (`metric: unique_launches`), (`metric: session_times`),
+     (`metric: downloads`).
+   - Over the whole life of the app, without dates: `stats_get`
+     (`metric: downloads_all_time`), (`metric: devices`),
+     (`metric: mobile_os_distribution`), (`metric: os_versions`, with
+     `platform` `android`, `html5`, `ipad` or `iphone`, one call per
+     platform) and (`metric: page_views_per_weekday`).
+   - On these apps, the figures of a period count every platform together
+     and cannot be split by platform, and `page_views_per_weekday` cannot
+     be limited to a period: say so in the report instead of answering
+     with another figure.
+2. **Aggregation**: totals, daily averages, peak day, and daily active
+   users (`unique_launches` per day); the total of a period adds up daily
+   figures, so it is not a number of distinct users: no MAU.
 3. **Delta vs previous period** if requested.
 4. **Markdown report**.
 
 ## Tools used
 
-- `classic_list_page_views`, `classic_list_launches`,
-  `classic_list_unique_launches`
-- `classic_list_session_times`, `classic_list_downloads`,
-  `classic_list_downloads_global`
-- `classic_list_devices_global`, `classic_list_mobile_os_distribution`,
-  `classic_list_os_versions_global`
-- `classic_list_page_views_per_weekday`
+- `stats_get` (`metric`: `page_views`, `launches`, `unique_launches`,
+  `session_times`, `downloads`, `downloads_all_time`, `devices`,
+  `mobile_os_distribution`, `os_versions`, `page_views_per_weekday`)
 
 ## Output contract (exact sections required)
 
@@ -70,13 +73,13 @@ The final answer MUST include all sections shown in this output template, in the
 | Page views | 124,320 | 108,445 | +14.6% |
 | Launches | 18,200 | 17,002 | +7.0% |
 | Unique launches | 4,210 | 3,988 | +5.6% |
-| Avg session | 2m14 | 2m08 | +4.7% |
+| Sessions of 3 min or more | 38% | 35% | +3 pts |
 
-### 📅 Weekday patterns
+### 📅 Weekday patterns (whole life of the app)
 - Busiest day: Tuesday (21% of traffic)
 - Quietest day: Sunday
 
-### 📱 Platforms
+### 📱 Platforms (installations)
 - iOS: 62% — Android: 38%
 - Most common OS: iOS 17 (44%)
 
@@ -88,13 +91,19 @@ Do not replace this output with a one-line answer.
 
 ## Guardrails (hard rules)
 
-- **No per-page breakdown**: `classic_list_page_views` returns
-  `{total_page_views, history}` — a global daily aggregate only. Do
-  not invent a "most viewed pages" table; report totals and trends,
-  not per-page numbers.
-- If a metric is unavailable (API returns nothing), render it as "n/a"
-  instead of inventing a number.
-- Respect pagination on large analytics lists.
+- **No per-page breakdown**: `stats_get` (`metric: page_views`) returns a
+  global daily aggregate only. Do not invent a "most viewed pages" or
+  "most read content" table; report totals and trends, not per-page
+  numbers.
+- `session_times` gives, day by day, the number of sessions in each
+  duration band (1 to 10 seconds … more than 30 minutes), not an average:
+  report the share of each band, or of the sessions of 3 minutes or more,
+  never an average duration.
+- If a metric is unavailable (the tool returns nothing, or says the
+  figure cannot be read on this app), render it as "n/a" instead of
+  inventing a number or answering with another figure.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
 - Never compare windows of different sizes without warning.
 
 ## Next possible actions

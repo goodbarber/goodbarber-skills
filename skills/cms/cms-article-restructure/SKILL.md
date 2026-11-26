@@ -30,7 +30,7 @@ blind rewrite.
 - Target article (required — resolved to an article id)
 - The restructuring intent, e.g.:
   - reorder blocks into a new sequence
-  - remove empty / placeholder / duplicate paragraphs
+  - remove empty / placeholder / duplicate blocks
   - move a specific block up/down
 - Optional: edit the text of a specific block
 
@@ -39,55 +39,67 @@ blind rewrite.
 Follow the sequence below exactly when those tools are available for the request context.
 
 1. **Resolve the article**:
-   - If only a title is given, `cms_list_articles` (title search) → resolve id;
-     if ambiguous, ask the user to pick from a numbered list.
+   - If only a title is given, `content_get` (`type: article`, `search`
+     with one distinctive word of the title) → resolve the id; if
+     ambiguous, ask the user to pick from a numbered list.
 2. **Read current structure**:
-   - `cms_list_article_paragraphs` → capture every paragraph id, type, and a
-     short preview of its content.
+   - `content_get` (`type: article`, `content_id`, `with_blocks: true`) →
+     capture every block id, kind, and a short preview of its content.
 3. **Propose the new layout (dry-run)**:
    - Present a before → after view: the new order, which blocks to delete, and
      any text edits.
    - **Require explicit confirmation** before any mutation.
 4. **Apply edits** (only the blocks the user asked to change):
-   - `cms_update_article_paragraph` per edited block.
+   - `content_change` (`type: article`, `content_id`, `blocks`): each block
+     with its `block_id` and only the fields to change, up to 10 per call.
 5. **Apply deletions** (if any):
-   - `cms_delete_article_paragraph` per block to remove. Re-list afterwards so
+   - `content_remove` (`type: article`, `target: block`, `content_id`,
+     `block_id`), one block per call. Read the blocks again afterwards so
      the next step uses the current id set.
 6. **Apply the new order**:
-   - `cms_list_article_paragraphs` (refresh) then `cms_reorder_article_paragraphs`
-     with a **full permutation of every remaining paragraph id**.
+   - `content_get` (`with_blocks: true`, refresh) then `content_change`
+     (`type: article`, `content_id`, `block_order`) with **every remaining
+     block id, once each**. Without deletions, the edits and the new order
+     can go in the same `content_change` call.
 7. **Final verification**:
-   - `cms_list_article_paragraphs` → show the final order to the user.
+   - `content_get` (`type: article`, `content_id`, `with_blocks: true`) →
+     show the final order to the user.
 
 ## Tools used
 
-- `cms_list_articles`
-- `cms_list_article_paragraphs`, `cms_get_article_paragraph`
-- `cms_update_article_paragraph`, `cms_delete_article_paragraph`
-- `cms_reorder_article_paragraphs`
-
-Do not replace this output with a one-line answer.
+- `content_get` (`type: article`; `with_blocks`, or `block_id` for one block)
+- `content_change` (`type: article`: `blocks`, `block_order`)
+- `content_remove` (`type: article`, `target: block`)
 
 ## Guardrails (hard rules)
 
-- **Reorder requires a FULL permutation**: pass every remaining paragraph id
-  exactly once. A partial list will corrupt the body order — always re-list
+- **Reorder requires a FULL permutation**: `block_order` lists every
+  remaining block id exactly once. Always read the blocks again
   immediately before reordering, especially after deletions.
-- **Deletes need explicit per-block confirmation** and cannot be undone by the
-  MCP tool. Never delete a non-empty block the user did not name.
-- **Order of operations matters**: edit → delete → re-list → reorder. Do not
-  reorder against a stale id set.
+- **Deletes need explicit per-block confirmation** and cannot be undone:
+  name the block (its text) before deleting it. Never delete a non-empty
+  block the user did not name. Never use `target: item`: it would delete
+  the whole article.
+- **Order of operations matters**: edit → delete → re-read → reorder. Do
+  not reorder against a stale id set.
 - **No rollback**: if a step fails mid-way, stop and report the current state
   (which edits/deletes applied) so the user can resume.
+- A photo of an article has no caption: a caption edit is refused.
 - This skill restructures an **existing** article. To create a new article, use
   `cms-article-publish`.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
+- An answer `upstream_outcome_unknown`, alone or as the `cause` of a
+  `partially_done`, is not a refusal: the write was sent and may have been
+  applied; so may a write that answers `timeout`, unless its message says
+  nothing was sent. Never call it again as it is: read the current state
+  with `content_get` first, then write only what is still missing; a
+  removal may be done already.
 
 ## Output contract (exact sections required)
 
-The final answer MUST include all sections shown in this output template, in the same order.
-
 ```markdown
-## Restructure plan — article "X" (article_123)
+## Restructure plan — article "X" (123)
 
 ### Before
 1. [text] ...
@@ -96,8 +108,8 @@ The final answer MUST include all sections shown in this output template, in the
 ### After
 1. [photo] ...
 2. [text] ...
-- Delete: paragraph_882 (empty)
-- Edit: paragraph_884 (text)
+- Delete: block 882 (empty)
+- Edit: block 884 (text)
 ```
 
 After confirmation, log ✅ / ❌ per operation, then a final order listing.

@@ -2,7 +2,7 @@
   "mcpServers": {
     "goodbarber": {
       "type": "http",
-      "url": "https://mcp.goodbarber.dev/mcp/sse"
+      "url": "https://mcp.goodbarber.dev/v2/mcp"
     }
   }
 }

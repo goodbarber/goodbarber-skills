@@ -32,10 +32,13 @@ An item is flagged as problematic if:
 
 **Articles**
 - No cover image
-- Empty or `< 30`-character summary/description
+- Empty or `< 30`-character summary (`leadin` in a read; the read's
+  `summary` is an excerpt the server builds from the body)
 - No body paragraphs (empty article)
 - No assigned category
-- `accessTier=premium` but `maxFreeParagraphs=0` and no summary shown (no preview at all)
+- `accessTier: premium` but `maxFreeParagraphs: 0` and `displaySummaryInList`
+  off (no preview at all; read names of `access`, `free_blocks`,
+  `show_summary_in_list`)
 
 **Events (agenda)**
 - Missing `sortDate` (start) or `endDate`
@@ -44,7 +47,8 @@ An item is flagged as problematic if:
 
 **Maps (points of interest)**
 - Missing address
-- Missing or non-finite latitude / longitude
+- Latitude and longitude both 0 or missing (likely a place saved without
+  coordinates)
 
 **Photo galleries**
 - Gallery with zero photos
@@ -58,28 +62,35 @@ An item is flagged as problematic if:
 
 Follow the sequence below exactly when those tools are available for the request context.
 
-1. `cms_list_cms_sections`: discover which content types/sections exist in this
-   app (article, agenda, maps, photo, video, sound). Audit only the types present.
-2. For each present type, list items:
-   - `cms_list_articles`, `cms_list_events`, `cms_list_maps`,
-     `cms_list_photos`, `cms_list_videos`, `cms_list_sounds`.
-3. Apply quality rules on the fields already available in each list (avoid a
-   `get` if not needed).
-4. For "suspect" items (incomplete fields in the list), confirm before
-   classifying:
-   - `cms_get_article` / `cms_get_event` / `cms_get_map` / `cms_get_photo` /
-     `cms_get_video` / `cms_get_sound`
-   - To verify body presence, `cms_list_article_paragraphs` (and the equivalent
-     `*_paragraphs` list for events/maps/videos/sounds).
+1. `content_get` (`type: section`, `section_type` `article`, `event`,
+   `map`, `photo`, `video`, `sound`; one call per type): discover which
+   content types/sections exist in this app, with their categories. Audit
+   only the types present.
+2. For each present type, list items with `content_get` (`type: article`,
+   `event`, `map`, `photo`, `video` or `sound`), page by page (`page`,
+   `per_page` up to 100). A list row carries the id, title, status, pinned,
+   date, publication dates, event start and end (`sortDate`, `endDate`),
+   web address and categories — no summary, image, address, coordinates or
+   body.
+3. Apply on the list itself the rules it can answer: category, title,
+   event dates.
+4. For the other rules (cover, summary, body, address, coordinates,
+   paid-access settings), read the item: `content_get` (`type`,
+   `content_id`; `with_blocks: true` to check the body). One item per
+   call: on a large CMS, run them on one category at a time and say which
+   items they covered. Photos of a gallery: `content_get` (`type: photo`,
+   `section_id`) lists one gallery (ids, titles, statuses, no
+   description); a photo's description is read with `content_get`
+   (`type: photo`, `content_id`), without `with_blocks`: a photo has no
+   blocks.
 5. Group issues by type so the user can fix in batches (e.g. "add a cover to
    these 9 articles").
 
 ## Tools used
 
-- `cms_list_cms_sections`
-- `cms_list_articles`, `cms_list_events`, `cms_list_maps`, `cms_list_photos`, `cms_list_videos`, `cms_list_sounds`
-- `cms_get_*` (targeted, not across the whole CMS)
-- `cms_list_*_paragraphs` (body presence checks, when requested)
+- `content_get` (`type: section`, one call per content type)
+- `content_get` (`type: article`, `event`, `map`, `photo`, `video`, `sound`: lists)
+- `content_get` with `content_id` (targeted; `with_blocks` for body presence checks)
 
 ## Output contract (exact sections required)
 
@@ -113,12 +124,21 @@ Do not replace this output with a one-line answer.
 
 - Never apply an edit — the skill is read-only by design. Suggest fixes only.
 - If the user wants to fix, redirect to `cms-article-publish` (for articles) or
-  the relevant `cms_update_*` tools.
+  `content_change` (only the fields passed change).
 - Quality thresholds are tunable (the user can say "a 20-char summary is fine");
   adjust without restarting the audit.
 - **Large CMS**: if a type has 500+ items, warn about the cost. Prefer filtering
-  by category (via `cms_list_cms_sections` category ids) to audit in chunks
-  rather than fetching everything.
+  by category (`category_ids`, ids read with `content_get`, `type: section`)
+  to audit in chunks rather than fetching everything.
+- Items of a section fed by an external source (a feed, a channel) cannot be
+  read with these tools: say so instead of auditing them.
+- A refused call reads `Refused (<code>): <message>`: fix the argument it
+  names and call again; never resend the same call unchanged.
+- An answer `upstream_outcome_unknown`, alone or as the `cause` of a
+  `partially_done`, is not a refusal: the write was sent and may have been
+  applied; so may a write that answers `timeout`, unless its message says
+  nothing was sent. Never call it again as it is: read the current state
+  with `content_get` first, then write only what is still missing.
 - Audit only content types that actually exist in the app — do not report a type
   as "missing content" if the app has no section of that type.
 
