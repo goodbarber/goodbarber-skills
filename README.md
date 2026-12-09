@@ -395,6 +395,7 @@ goodbarber-skills/
 ├── README.md
 ├── SETUP.md
 ├── server.json        # manifest published to the official MCP registry (dev.goodbarber/goodbarber-public-mcp)
+├── templates/google-sheets/   # spreadsheet templates of the Google Sheets extensions (7 languages)
 └── skills/
     ├── ecommerce/
     │   ├── shop-best-sellers/SKILL.md
