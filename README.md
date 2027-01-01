@@ -116,6 +116,13 @@ Open MCP Servers in Cline, choose "Remote server", transport Streamable HTTP, UR
 
 On the first connection Cline opens the GoodBarber authorization page in your browser — paste your **Public API token** there and validate. No API key in the config, no environment variable. Agents can also follow [`llms-install.md`](llms-install.md).
 
+**Automatio:**
+
+1. Open **Integrations > MCP** and choose **Add by URL**
+2. Name it `GoodBarber` and enter `https://mcp.goodbarber.dev/v2/mcp`
+3. Choose **Sign in with the provider**, then **Save and continue**
+4. The GoodBarber authorization page opens in your browser — paste your **Public API key** there and validate
+
 **Any other MCP-compatible client:**
 
 Point your client to the MCP endpoint above (Streamable HTTP). The GoodBarber MCP server follows the standard MCP protocol and works with any compliant client.
@@ -381,6 +388,7 @@ These skills work with any MCP-compatible AI client, including:
 - Codex CLI
 - Gemini CLI
 - Grok Build (CLI)
+- Automatio (connects to the MCP server by URL)
 - Any client supporting the Model Context Protocol
 
 ---
